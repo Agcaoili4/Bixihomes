@@ -51,6 +51,50 @@ describe('errorHandler', () => {
     vi.resetModules();
   });
 
+  it('hides parser/internal messages for 4xx in production', async () => {
+    vi.doMock('../../src/config/env.js', () => ({
+      default: { NODE_ENV: 'production' },
+    }));
+    const { default: errorHandler } = await import('../../src/middleware/errorHandler.js');
+
+    const cases = [
+      [400, "Expected property name or '}' in JSON at position 1", 'Invalid request'],
+      [413, 'request entity too large', 'Request too large'],
+      [418, 'some internal detail', 'Request failed'],
+    ];
+
+    for (const [status, internalMessage, expected] of cases) {
+      const err = new SyntaxError(internalMessage);
+      err.statusCode = status;
+      const res = mockRes();
+      errorHandler(err, mockReq, res, () => {});
+
+      expect(res.status).toHaveBeenCalledWith(status);
+      expect(res.json).toHaveBeenCalledWith({ success: false, message: expected });
+    }
+
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  it('honours err.status when statusCode is absent', async () => {
+    vi.doMock('../../src/config/env.js', () => ({
+      default: { NODE_ENV: 'production' },
+    }));
+    const { default: errorHandler } = await import('../../src/middleware/errorHandler.js');
+
+    const err = new Error('payload too large');
+    err.status = 413;
+    const res = mockRes();
+    errorHandler(err, mockReq, res, () => {});
+
+    expect(res.status).toHaveBeenCalledWith(413);
+    expect(res.json).toHaveBeenCalledWith({ success: false, message: 'Request too large' });
+
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
   it('returns generic message for 500 even in development', async () => {
     vi.doMock('../../src/config/env.js', () => ({
       default: { NODE_ENV: 'development' },
