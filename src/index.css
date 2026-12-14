@@ -4569,3 +4569,21 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* Contact form honeypot: kept in the DOM for bots, invisible to people,
+   screen readers (aria-hidden) and keyboard focus (tabIndex -1).
+   Not display:none, which many bots detect and skip. */
+.contact-hp {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* reCAPTCHA badge hidden; the form shows "This site is protected by
+   reCAPTCHA." instead, as Google's FAQ allows. */
+.grecaptcha-badge {
+  visibility: hidden;
+}

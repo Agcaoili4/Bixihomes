@@ -83,4 +83,12 @@ export const contactSchema = z.object({
     }),
   service: z.enum(SERVICE_OPTIONS).optional(),
   message: optionalMultilineString(2000),
+
+  // Spam-protection fields (checked by middleware/spamGuard.js, never emailed).
+  // reCAPTCHA token from grecaptcha.enterprise.execute().
+  recaptchaToken: z.string().max(4096).optional(),
+  // Honeypot: a visually hidden field that people leave empty.
+  website: z.string().max(200).optional(),
+  // Milliseconds the form was open before submitting (client-reported).
+  elapsedMs: z.number().int().min(0).max(7 * 24 * 60 * 60 * 1000).optional(),
 });

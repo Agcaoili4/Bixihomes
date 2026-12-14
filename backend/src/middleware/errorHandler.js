@@ -17,13 +17,24 @@ const errorHandler = (err, req, res, _next) => {
   const rawStatus = Number(err.statusCode || err.status);
   const statusCode = rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
 
-  // Always log full error server-side
-  logger.error(err.message, {
-    statusCode,
-    path: req.originalUrl,
-    method: req.method,
-    stack: err.stack,
-  });
+  if (statusCode >= 500) {
+    // Server faults: log the full error server-side.
+    logger.error(err.message, {
+      statusCode,
+      path: req.originalUrl,
+      method: req.method,
+      stack: err.stack,
+    });
+  } else {
+    // Client errors: log the category only. Parser messages can quote the
+    // request body, which may contain what the visitor typed.
+    logger.warn('Client request rejected', {
+      statusCode,
+      type: err.type,
+      path: req.originalUrl,
+      method: req.method,
+    });
+  }
 
   // Never expose stack traces or internal error details to client
   // even in development — prevents leaking file paths, dependencies, config

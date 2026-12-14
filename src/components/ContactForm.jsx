@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { images } from "../assets/images";
 import { contactServiceOptions } from "../data/contactServiceOptions";
 import { openPrivacyPolicy } from "./PrivacyPolicy";
+import { RECAPTCHA_CONTACT_ACTION, recaptcha } from "../lib/recaptcha";
+import { buildContactPayload, describeSubmitError } from "../lib/contactSubmission";
+import { trackLead } from "../lib/analytics";
 
 export default function ContactForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -41,6 +44,12 @@ export default function ContactForm() {
     window.history.replaceState(null, "", cleanUrl);
   }, []);
 
+  // When this form instance appeared; reset after each successful send.
+  const formStartedAtRef = useRef(Date.now());
+  useEffect(() => {
+    formStartedAtRef.current = Date.now();
+  }, [formSeed]);
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (isSubmitting) return;
@@ -61,18 +70,6 @@ export default function ContactForm() {
 
     const formElement = event.currentTarget;
     const formData = new FormData(formElement);
-    const payload = {
-      firstName: String(formData.get("firstName") || "").trim(),
-      lastName: String(formData.get("lastName") || "").trim(),
-      email: String(formData.get("email") || "").trim(),
-      phone: String(formData.get("phone") || "").trim(),
-      message: String(formData.get("message") || "").trim(),
-    };
-
-    const selectedService = String(formData.get("service") || "").trim();
-    if (selectedService) {
-      payload.service = selectedService;
-    }
 
     setIsSubmitting(true);
     setIsWaking(false);
@@ -84,6 +81,23 @@ export default function ContactForm() {
     const wakeTimer = setTimeout(() => setIsWaking(true), 5000);
 
     try {
+      // A fresh single-use token per attempt. If reCAPTCHA cannot load (e.g. a
+      // content blocker), send without one and let the server decide; it
+      // replies with a clear retry message when protection is enforced.
+      let recaptchaToken;
+      if (recaptcha.enabled) {
+        try {
+          recaptchaToken = await recaptcha.getToken(RECAPTCHA_CONTACT_ACTION);
+        } catch {
+          recaptchaToken = undefined;
+        }
+      }
+
+      const payload = buildContactPayload(formData, {
+        startedAt: formStartedAtRef.current,
+        recaptchaToken,
+      });
+
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 60000);
 
@@ -110,27 +124,13 @@ export default function ContactForm() {
           data?.message ||
           "Your request was sent successfully. We will reply soon.",
       });
+      trackLead();
       setPrefill({ service: "", message: "" });
       setConsent(false);
       setFormSeed((current) => current + 1);
       formElement?.reset();
     } catch (error) {
-      let message;
-      if (error?.name === "AbortError") {
-        message =
-          "The server is waking up. Please wait a moment and try again.";
-      } else if (
-        error?.message === "Failed to fetch" ||
-        error?.message === "Load failed"
-      ) {
-        message =
-          "Could not reach the server. Please check your connection and try again.";
-      } else {
-        message =
-          error?.message ||
-          "Something went wrong. Please try again in a few minutes.";
-      }
-      setSubmitStatus({ type: "error", message });
+      setSubmitStatus({ type: "error", message: describeSubmitError(error) });
     } finally {
       clearTimeout(wakeTimer);
       setIsWaking(false);
@@ -181,7 +181,7 @@ export default function ContactForm() {
                 data-reveal-group
               >
                 <a
-                  href="tel:+014039912631"
+                  href="tel:+14039912631"
                   className="contact-direct-card"
                   data-reveal-item
                 >
@@ -195,7 +195,7 @@ export default function ContactForm() {
                       Call Us Directly
                     </p>
                     <p className="font-body text-sm text-black/50">
-                      +01 403 991-2631
+                      +1 403 991-2631
                     </p>
                   </div>
                 </a>
@@ -338,6 +338,20 @@ export default function ContactForm() {
                   />
                 </div>
 
+                {/* Honeypot — off-screen and hidden from assistive tech and
+                    keyboard focus; people never fill it, many bots do. */}
+                <div className="contact-hp" aria-hidden="true">
+                  <label htmlFor="cf-website">Leave this field empty</label>
+                  <input
+                    id="cf-website"
+                    name="website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    defaultValue=""
+                  />
+                </div>
+
                 {/* Consent guard-rail — required before any data is sent */}
                 <div
                   className={`rounded-lg transition-colors ${
@@ -358,7 +372,12 @@ export default function ContactForm() {
                       checked={consent}
                       onChange={(e) => {
                         setConsent(e.target.checked);
-                        if (e.target.checked) setConsentError(false);
+                        if (e.target.checked) {
+                          setConsentError(false);
+                          // Consent given: start loading spam protection now
+                          // so submitting is not delayed. Nothing loads before.
+                          recaptcha.preload();
+                        }
                       }}
                       aria-invalid={consentError}
                       className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#b9975b]"
@@ -476,6 +495,12 @@ export default function ContactForm() {
                   We respond within 24 hours on business days.
                   <br />
                   Your information is kept private and never shared.
+                  {recaptcha.enabled ? (
+                    <>
+                      <br />
+                      This site is protected by reCAPTCHA.
+                    </>
+                  ) : null}
                 </p>
 
                   {submitStatus.message ? (

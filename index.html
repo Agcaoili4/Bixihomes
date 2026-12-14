@@ -3,56 +3,74 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Bixi Homes</title>
-    <meta name="title" content="Bixi Homes" />
-    <meta
-      name="description"
-      content="Bixi Homes delivers expert roofing, exterior restoration, and interior renovation across Calgary and area. 20+ years of licensed, insured craftsmanship."
-    />
+    <!--
+      SEO: the canonical origin is https://www.bixihomes.com (the apex domain
+      redirects there on Vercel). It must match SITE_URL in seo.config.js; the
+      build fails if they differ. Per-page values for other routes (e.g.
+      /gallery) are generated from this file by the seo plugin in vite.config.js.
+      Each tag below stays on one line so the build can rewrite it safely.
+    -->
+    <title>Bixi Homes | Roofing &amp; Renovations in Calgary</title>
+    <meta name="title" content="Bixi Homes | Roofing &amp; Renovations in Calgary" />
+    <meta name="description" content="Bixi Homes delivers expert roofing, exterior restoration, and interior renovation across Calgary and area. 20+ years of licensed, insured craftsmanship." />
     <meta name="theme-color" content="#B9975B" />
 
-    <link rel="canonical" href="https://bixihomes.com" />
+    <link rel="canonical" href="https://www.bixihomes.com/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="image_src" href="https://bixihomes.com/og-image.jpg" />
-
-    <meta itemprop="name" content="Bixi Homes" />
-    <meta
-      itemprop="description"
-      content="Expert roofing, exterior restoration, and interior renovation for Calgary homes — 20+ years, licensed and insured."
-    />
-    <meta itemprop="image" content="https://bixihomes.com/og-image.jpg" />
-    <meta name="image" content="https://bixihomes.com/og-image.jpg" />
 
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="en_CA" />
-    <meta property="og:url" content="https://bixihomes.com" />
+    <meta property="og:url" content="https://www.bixihomes.com/" />
     <meta property="og:site_name" content="Bixi Homes" />
-    <meta property="og:title" content="Bixi Homes" />
-    <meta
-      property="og:description"
-      content="Expert roofing, exterior restoration, and interior renovation for Calgary homes — 20+ years, licensed and insured."
-    />
-    <meta property="og:image" content="https://bixihomes.com/og-image.jpg" />
-    <meta property="og:image:url" content="https://bixihomes.com/og-image.jpg" />
-    <meta
-      property="og:image:secure_url"
-      content="https://bixihomes.com/og-image.jpg"
-    />
+    <meta property="og:title" content="Bixi Homes | Roofing &amp; Renovations in Calgary" />
+    <meta property="og:description" content="Expert roofing, exterior restoration, and interior renovation for Calgary homes — 20+ years, licensed and insured." />
+    <meta property="og:image" content="https://www.bixihomes.com/og-image.jpg" />
+    <meta property="og:image:secure_url" content="https://www.bixihomes.com/og-image.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Bixi Homes logo" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:domain" content="bixihomes.com" />
-    <meta name="twitter:url" content="https://bixihomes.com" />
-    <meta name="twitter:title" content="Bixi Homes" />
-    <meta
-      name="twitter:description"
-      content="Expert roofing, exterior restoration, and interior renovation for Calgary homes — 20+ years, licensed and insured."
-    />
-    <meta name="twitter:image" content="https://bixihomes.com/og-image.jpg" />
+    <meta name="twitter:title" content="Bixi Homes | Roofing &amp; Renovations in Calgary" />
+    <meta name="twitter:description" content="Expert roofing, exterior restoration, and interior renovation for Calgary homes — 20+ years, licensed and insured." />
+    <meta name="twitter:image" content="https://www.bixihomes.com/og-image.jpg" />
     <meta name="twitter:image:alt" content="Bixi Homes logo" />
+
+    <!--
+      Structured data uses only facts shown on the site (name, phone, email,
+      social profiles). LocalBusiness markup with an address and hours is
+      deliberately not added until those details are confirmed; see
+      docs/GOOGLE_SETUP.md, "Structured data".
+    -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://www.bixihomes.com/#organization",
+            "name": "Bixi Homes",
+            "url": "https://www.bixihomes.com/",
+            "logo": "https://www.bixihomes.com/logo.png",
+            "telephone": "+1-403-991-2631",
+            "email": "bixihr@gmail.com",
+            "sameAs": [
+              "https://www.facebook.com/profile.php?id=61576423253668",
+              "https://www.instagram.com/bixihomes/"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://www.bixihomes.com/#website",
+            "name": "Bixi Homes",
+            "url": "https://www.bixihomes.com/",
+            "inLanguage": "en-CA",
+            "publisher": { "@id": "https://www.bixihomes.com/#organization" }
+          }
+        ]
+      }
+    </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

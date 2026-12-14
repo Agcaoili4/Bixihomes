@@ -36,17 +36,23 @@ If anything throws at any step, the **centralized error handler** catches it and
 ### Contact Form Flow
 
 ```
-Frontend form submit
+Frontend form submit (after Privacy Policy consent; reCAPTCHA loads only after consent)
     ↓
 POST /api/contact
     ↓
-Rate limiter (5 req / 15 min per IP)
+Rate limiter (5 req / 15 min per client IP)
     ↓
 Zod validates: firstName, lastName, email, phone, service, message
+             + spam fields: recaptchaToken, website (honeypot), elapsedMs
     ↓
 HTML tags stripped, control chars (CR/LF/NUL) removed, whitespace trimmed, types enforced
     ↓
-Controller calls emailService.sendContactEmail()
+Spam guard (middleware/spamGuard.js):
+    honeypot empty → form open ≥ CONTACT_MIN_FILL_MS → reCAPTCHA assessment
+    ↓
+Duplicate check (services/submissionGuard.js): same request within 10 min → 200, no second email
+    ↓
+Controller calls emailService.sendContactEmail() with the contact fields only
     ↓
 Resend sends HTML email to business owner (CONTACT_EMAIL_TO)
     ↓
@@ -54,6 +60,39 @@ Client gets: { success: true, message: "Your message has been sent..." }
 ```
 
 On email failure, the client gets a safe 503 error. Provider/internal details are logged server-side only.
+
+**Bot protection (reCAPTCHA).** `services/recaptcha.service.js` calls Google's
+CreateAssessment API (`https://recaptchaenterprise.googleapis.com/v1/projects/<id>/assessments`)
+with a 5 s timeout. A submission passes only if the token is valid (not expired,
+not reused), was created for the `contact_submit` action, was solved on an
+allowed hostname, and scores at least `RECAPTCHA_MIN_SCORE`. The legacy
+`siteverify` endpoint is not used because it answers `success: true` once the
+free quota is exhausted.
+
+| `RECAPTCHA_MODE` | Behaviour |
+|---|---|
+| `enforce` (production default) | Failed checks are blocked. Google errors, timeouts and quota (429) → 503 "temporarily unavailable, please retry or call/email". Missing token → 400 asking to refresh. Low score / invalid → 400 generic message. |
+| `monitor` | Assessments run and are logged, nothing is blocked (rollout only). |
+| `off` (default outside production) | No reCAPTCHA call. Honeypot, fill time, duplicate and rate limits still apply. |
+
+In production the server refuses to start if the mode is not `off` and
+`RECAPTCHA_PROJECT_ID`, `RECAPTCHA_API_KEY` or `RECAPTCHA_SITE_KEY` is missing,
+and it logs a warning on every start when the mode is not `enforce`. Rollout
+steps: [docs/GOOGLE_SETUP.md](../docs/GOOGLE_SETUP.md#3-rolling-out-recaptcha-without-breaking-the-live-form).
+
+Spam rejections reuse one generic message so a bot cannot tell which check
+failed. Logs record only the check name, reason and score: never the token, the
+IP address, or anything the visitor typed.
+
+### Client IP
+
+`req.ip` feeds the rate limiters and reCAPTCHA. Express trusts exactly
+`TRUST_PROXY_HOPS` proxies (production default `2`: Cloudflare, then Render's
+proxy; measured on 2026-12-13, see
+[docs/GOOGLE_SETUP.md](../docs/GOOGLE_SETUP.md#4-checking-the-client-ip-proxy-setting-on-render)).
+With the previous value of 1, every visitor was counted as the proxy's address.
+Never set `trust proxy` to `true`: the left-most `X-Forwarded-For` entry is
+client-controlled.
 
 **Email header-injection defense.** `firstName` and `lastName` flow into the email **subject** header, and `email` becomes the **Reply-To** header. CR/LF in a header value is the classic header-injection vector (smuggling `Bcc:`, extra subjects, etc.). Two independent layers neutralize this:
 
@@ -154,23 +193,34 @@ backend/
 │   │   ├── auth.js           # JWT authenticate + role-based authorize
 │   │   ├── errorHandler.js   # Centralized error handler (no stack leaks)
 │   │   ├── rateLimiter.js    # Global, contact, and auth rate limiters
+│   │   ├── spamGuard.js      # Honeypot, fill time, reCAPTCHA (off/monitor/enforce)
 │   │   └── validate.js       # Generic Zod validation middleware
 │   ├── routes/
 │   │   ├── auth.routes.js    # POST /api/auth/login
 │   │   └── contact.routes.js # POST /api/contact
 │   ├── services/
 │   │   ├── auth.service.js   # bcrypt + JWT signing
-│   │   └── email.service.js  # Resend email sending with HTML escaping
+│   │   ├── email.service.js  # Resend email sending with HTML escaping
+│   │   ├── recaptcha.service.js  # CreateAssessment verification (never throws)
+│   │   └── submissionGuard.js    # In-memory duplicate-submit protection (HMAC fingerprints)
 │   ├── validators/
 │   │   ├── auth.validator.js
 │   │   └── contact.validator.js # Contact schema + service list + control-char/header-injection sanitation
 │   └── utils/
 │       └── logger.js         # Structured logger (info, warn, error, debug)
-└── __tests__/                # 33 unit tests across 4 files
+├── vitest.config.js          # Keeps backend tests independent of the frontend Vite config
+└── __tests__/                # 109 tests across 9 files
+    ├── controllers/
+    │   └── contact.controller.test.js
+    ├── integration/
+    │   └── contact.route.test.js   # Full Express pipeline, Google + Resend faked
     ├── middleware/
-    │   └── errorHandler.test.js
+    │   ├── errorHandler.test.js
+    │   └── spamGuard.test.js
     ├── services/
-    │   └── auth.service.test.js
+    │   ├── auth.service.test.js
+    │   ├── recaptcha.service.test.js
+    │   └── submissionGuard.test.js
     └── validators/
         ├── auth.validator.test.js
         └── contact.validator.test.js
@@ -183,14 +233,17 @@ backend/
 | HTTP headers | Helmet (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, etc.) |
 | CORS | Origin allowlist from env var (comma-separated, validated) |
 | Body size | 10kb limit on JSON payloads |
-| Rate limiting | Global 100/15m, contact 5/15m, auth 10/15m per IP |
+| Rate limiting | Global 100/15m, contact 5/15m, auth 10/15m per client IP (`TRUST_PROXY_HOPS`, see "Client IP") |
+| Bot protection | reCAPTCHA CreateAssessment (token, action, hostname, score; fails closed), honeypot, minimum fill time |
+| Duplicate submits | Same request within 10 min answered without a second email |
 | Input validation | Zod schemas enforce strict types — rejects objects in string fields |
 | XSS | HTML tags stripped from all text inputs + HTML entity escaping in emails |
 | Email header injection | CR/LF + control chars stripped from header-bound fields in both the validator and the email service (defense in depth) |
 | NoSQL injection | Zod rejects non-string types in all fields |
 | Prototype pollution | Zod strips unrecognized keys from request body |
 | User enumeration | Same error message for wrong email vs wrong password |
-| Error leakage | Stack traces never sent to client in any environment |
+| Error leakage | Stack traces never sent to client in any environment; production 4xx responses use fixed messages |
+| Logging | No submitted content, reCAPTCHA tokens or visitor IPs in logs; 4xx parser errors logged by type only |
 | Data minimization & consent | Only reply-necessary fields collected; explicit Privacy Policy consent required client-side before submission |
 | Secrets | All credentials in `.env` (gitignored), validated at startup |
 
@@ -210,6 +263,15 @@ All configuration comes from `.env`. See `.env.example` for the full list. Never
 | `RESEND_API_KEY` | Resend API key (must start with `re_`) | `re_xxxxx` |
 | `RESEND_FROM_EMAIL` | Verified sender address in Resend | `onboarding@resend.dev` |
 | `CONTACT_EMAIL_TO` | Where contact emails are delivered | `info@bixihomes.com` |
+| `TRUST_PROXY_HOPS` | Proxies in front of the app (default 2 in production, 0 elsewhere) | `2` |
+| `RECAPTCHA_MODE` | `off` / `monitor` / `enforce` (default enforce in production) | `monitor` |
+| `RECAPTCHA_PROJECT_ID` | Google Cloud project ID | `bixi-homes-123456` |
+| `RECAPTCHA_API_KEY` | **Secret.** API key restricted to the reCAPTCHA API | `AIza...` |
+| `RECAPTCHA_SITE_KEY` | reCAPTCHA key ID (public; same as frontend) | `6Lc...` |
+| `RECAPTCHA_MIN_SCORE` | Minimum score to accept (default 0.5) | `0.5` |
+| `RECAPTCHA_ALLOWED_HOSTNAMES` | Hostnames tokens may come from (default bixihomes.com + www) | `www.bixihomes.com,bixihomes.com` |
+| `RECAPTCHA_TIMEOUT_MS` | Google API timeout (default 5000) | `5000` |
+| `CONTACT_MIN_FILL_MS` | Minimum time the form must be open (default 3000) | `3000` |
 
 ## Frontend Integration Notes
 
@@ -227,7 +289,7 @@ npm install
 cp .env.example .env   # Then fill in your values
 npm run dev             # Development with auto-reload
 npm start               # Production
-npm test                # Run all 33 tests
+npm test                # Run all 109 tests
 npm run test:watch      # Run tests in watch mode
 ```
 

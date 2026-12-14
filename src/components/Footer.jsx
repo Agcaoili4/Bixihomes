@@ -1,5 +1,6 @@
 import { images } from "../assets/images";
 import { openPrivacyPolicy } from "./PrivacyPolicy";
+import { isAnalyticsConfigured, openAnalyticsPreferences } from "../lib/analytics";
 import {
   FacebookIcon,
   InstagramIcon,
@@ -155,6 +156,17 @@ export default function Footer() {
                     Privacy Policy
                   </button>
                 </li>
+                {isAnalyticsConfigured ? (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={openAnalyticsPreferences}
+                      className="hover:text-navy transition-colors"
+                    >
+                      Analytics Preferences
+                    </button>
+                  </li>
+                ) : null}
               </ul>
             </div>
           </div>

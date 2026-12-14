@@ -10,10 +10,11 @@ import logger from './src/utils/logger.js';
 
 const app = express();
 
-// Trust exactly one proxy hop in production (Vercel/nginx/etc.) so req.ip
-// reflects the real client for rate limiting. Never use `true` — that
-// allows clients to spoof X-Forwarded-For and bypass rate limits.
-app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false);
+// Trust exactly the number of proxy hops in front of the app so req.ip is the
+// real client for rate limiting and reCAPTCHA. On Render that is 2 (Cloudflare,
+// then Render's proxy); measured, see BACKEND.md "Client IP". Never use `true`:
+// that trusts the left-most X-Forwarded-For entry, which any client can forge.
+app.set('trust proxy', env.TRUST_PROXY_HOPS > 0 ? env.TRUST_PROXY_HOPS : false);
 
 // --- Security middleware ---
 app.use(helmet());

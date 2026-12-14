@@ -93,9 +93,31 @@ Current frontend/backend note:
 
 - Service quote actions now send visitors to `#contact` with matching `service` and `message` values, and the Contact form reads those values before submission.
 
+Bot protection on the contact form:
+
+- Google reCAPTCHA (score-based, verified on the backend), loaded only after the visitor ticks the Privacy Policy consent box
+- a hidden honeypot field, a minimum time the form must be open, duplicate-submit protection, and the existing rate limits
+
 Backend reference:
 
 - [BACKEND.md](/Users/test/Documents/GitHub/Bixihomes/backend/BACKEND.md)
+
+## Search and Google Services
+
+- `npm run build` generates `sitemap.xml`, `robots.txt` and a separate `gallery.html` (own title, description and canonical URL) from [seo/site.js](/Users/test/Documents/GitHub/Bixihomes/seo/site.js).
+- The canonical address is `https://www.bixihomes.com`. If the primary domain changes in Vercel, update `seo/site.js` and `index.html` together (the build fails if they disagree).
+- Unknown URLs show the Not Found page with `noindex`.
+- Google Analytics is optional, opt-in only, and off unless configured.
+- Owner setup steps (reCAPTCHA keys and rollout, Search Console, Business Profile, Analytics, structured data, privacy policy): [docs/GOOGLE_SETUP.md](/Users/test/Documents/GitHub/Bixihomes/docs/GOOGLE_SETUP.md)
+
+Frontend environment variables (all public; see [.env.example](/Users/test/Documents/GitHub/Bixihomes/.env.example)):
+
+- `VITE_API_BASE_URL`
+- `VITE_RECAPTCHA_SITE_KEY`
+- `VITE_GOOGLE_SITE_VERIFICATION` (optional)
+- `VITE_GA_MEASUREMENT_ID` (optional)
+
+Never put a secret in a `VITE_` variable; they are published to every visitor.
 
 ## Quick Start
 
@@ -114,6 +136,12 @@ The frontend usually runs at:
 
 ```bash
 npm run build
+```
+
+### Run the Frontend Tests
+
+```bash
+npm test
 ```
 
 ### Preview the Frontend Build
@@ -199,11 +227,11 @@ If you want to update the website content quickly, these are the main files:
 
 Use this quick checklist:
 
-1. Run `npm run build`
+1. Run `npm test`, `npm run build`, and `cd backend && npm test`
 2. Check that no secrets or `.env` values were added into the codebase
 3. If backend changes were made, test the contact form flow
 4. Confirm the current design still works on desktop and mobile
-5. Confirm `index.html` meta tags (title, description, Open Graph image, canonical URL) still match the latest brand copy
+5. Confirm `index.html` meta tags (title, description, Open Graph image, canonical URL) and structured data still match the facts shown on the site
 
 ## License
 

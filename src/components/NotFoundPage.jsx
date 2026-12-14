@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { images } from "../assets/images";
 
 const notReadyPaths = new Set(["/not-ready", "/coming-soon"]);
@@ -5,6 +6,26 @@ const notReadyPaths = new Set(["/not-ready", "/coming-soon"]);
 export default function NotFoundPage() {
   const path = window.location.pathname;
   const isNotReady = notReadyPaths.has(path);
+
+  // Vercel serves the app shell with HTTP 200 for unknown paths, so tell
+  // search engines not to index this page (Google's documented approach for
+  // client-side "soft 404s"), and give the tab an accurate title.
+  useEffect(() => {
+    const robots = document.createElement("meta");
+    robots.name = "robots";
+    robots.content = "noindex";
+    document.head.appendChild(robots);
+
+    const previousTitle = document.title;
+    document.title = isNotReady
+      ? "Page Coming Soon | Bixi Homes"
+      : "Page Not Found | Bixi Homes";
+
+    return () => {
+      robots.remove();
+      document.title = previousTitle;
+    };
+  }, [isNotReady]);
 
   return (
     <main className="notfound-page min-h-screen relative overflow-hidden">
